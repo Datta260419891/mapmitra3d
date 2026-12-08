@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><link rel="icon" type="image/png" sizes="32x32" href="/favicon.png"><link rel="icon" type="image/svg+xml" href="/icon.svg"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"><link rel="icon" sizes="192x192" href="/icon-192.png">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MapMitra 3D - Free 3D Maps, Search and Directions</title>
+<meta name="description" content="MapMitra 3D - a free Google-Maps-like map with 3D buildings, place search and directions. Made with OpenStreetMap. By Crackexam Team.">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<style>
+  :root{
+    --accent:#1565d8; --accent-dark:#0d47a1; --ink:#1b2430; --muted:#5b6b7f;
+    --card:#ffffff; --line:#dbe4ee; --green:#1e9e5a; --red:#e0442e;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;color:var(--ink)}
+  #map{position:fixed;inset:0 0 28px 0}
+  .maplibregl-ctrl-bottom-right{bottom:34px !important;right:8px}
+  .maplibregl-ctrl-top-right{top:74px;right:8px}
+
+  /* search bar */
+  #searchbar{position:fixed;top:calc(10px + env(safe-area-inset-top));left:10px;right:64px;z-index:20}
+  #searchbox{display:flex;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 4px 14px rgba(15,40,80,.18);overflow:hidden}
+  #q{flex:1;border:0;outline:0;padding:13px 14px;font-size:16px;background:transparent;color:var(--ink)}
+  #go{border:0;background:var(--accent);color:#fff;font-weight:700;padding:0 18px;font-size:15px;cursor:pointer}
+  #go:active{background:var(--accent-dark)}
+  #results{margin-top:6px;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 4px 14px rgba(15,40,80,.18);overflow:hidden;display:none;max-height:46vh;overflow-y:auto}
+  #results button{display:block;width:100%;text-align:left;border:0;background:#fff;padding:12px 14px;font-size:15px;cursor:pointer;border-top:1px solid var(--line)}
+  #results button:first-child{border-top:0}
+  #results button:active{background:#eef4fd}
+  #results .sub{display:block;font-size:12px;color:var(--muted);margin-top:2px}
+
+  /* side buttons */
+  .fabcol{position:fixed;right:10px;top:calc(225px + env(safe-area-inset-top));display:flex;flex-direction:column;gap:10px;z-index:20}
+  .fab{width:48px;height:48px;border-radius:14px;border:1px solid var(--line);background:var(--card);box-shadow:0 4px 12px rgba(15,40,80,.18);font-size:13px;font-weight:800;color:var(--accent-dark);cursor:pointer;display:flex;align-items:center;justify-content:center}
+  .fab.on{background:var(--accent);color:#fff}
+  .fab:active{transform:scale(.96)}
+
+  /* directions panel */
+  #dirpanel{position:fixed;left:10px;right:10px;bottom:40px;z-index:20;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 6px 18px rgba(15,40,80,.22);padding:12px 14px;display:none}
+  #dirpanel h3{margin:0 0 6px;font-size:15px}
+  #dirpanel p{margin:4px 0;font-size:14px;color:var(--muted)}
+  #dirpanel .row{display:flex;gap:8px;margin-top:8px}
+  .btn{flex:1;border:0;border-radius:10px;padding:11px 8px;font-size:14px;font-weight:700;cursor:pointer}
+  .btn.primary{background:var(--accent);color:#fff}
+  .btn.soft{background:#eef4fd;color:var(--accent-dark)}
+  .btn.gray{background:#f0f2f5;color:var(--muted)}
+  #dirsummary{font-size:15px;font-weight:700;color:var(--green)}
+
+  /* info sheet */
+  #about{position:fixed;left:10px;right:10px;bottom:40px;z-index:25;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 6px 18px rgba(15,40,80,.25);padding:14px;display:none;font-size:14px}
+  #about h3{margin:0 0 6px;font-size:16px}
+  #about p{margin:6px 0;color:var(--muted);line-height:1.45}
+  #about a{color:var(--accent-dark);font-weight:700;text-decoration:none}
+
+  /* notice sheet */
+  #notice{position:fixed;left:10px;right:10px;bottom:40px;z-index:45;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 6px 18px rgba(15,40,80,.28);padding:14px;display:none;font-size:14px}
+  #notice h3{margin:0 0 6px;font-size:16px}
+  #notice p{margin:6px 0 10px;color:var(--muted);line-height:1.5}
+
+  /* credit strip */
+  #credit{position:fixed;left:0;right:0;bottom:0;height:28px;z-index:30;background:rgba(255,255,255,.94);border-top:1px solid var(--line);display:flex;align-items:center;justify-content:center;gap:6px;font-size:11px;color:var(--muted);padding:0 8px;text-align:center}
+  #credit a{color:var(--accent-dark);font-weight:700;text-decoration:none}
+  #credit .dot{color:#c3cedb}
+  @media (max-width:420px){ #credit{font-size:10px} }
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<div id="searchbar">
+  <div id="searchbox">
+    <input id="q" type="search" placeholder="Search a place, city, area..." autocomplete="off" enterkeyhint="search">
+    <button id="go" type="button">Search</button>
+  </div>
+  <div id="results"></div>
+</div>
+
+<div class="fabcol">
+  <button class="fab" id="tilt" type="button" title="Tilt 3D">3D</button>
+  <button class="fab" id="dir" type="button" title="Directions">&#8646;</button>
+  <button class="fab" id="info" type="button" title="About">i</button>
+</div>
+
+<div id="dirpanel">
+  <h3>Directions (by car)</h3>
+  <p id="dirstep">Step 1: tap the <b>start</b> point on the map, or use your location.</p>
+  <p id="dirsummary"></p>
+  <div class="row">
+    <button class="btn soft" id="usemyloc" type="button">My location as start</button>
+    <button class="btn gray" id="dirclear" type="button">Clear</button>
+  </div>
+  <div class="row"><button class="btn primary" id="diropen" type="button" style="display:none">Open road directions &#8599;</button></div>
+</div>
+
+<div id="about">
+  <h3>MapMitra 3D</h3>
+  <p>A free map like Google Maps, made with OpenStreetMap. Search any place, tilt for 3D buildings, find your location, and get driving directions.</p>
+  <p><b>How to see 3D:</b> zoom into a city, then tap the <b>3D</b> button (or drag with two fingers up). Tall buildings appear in most big cities.</p>
+  <p>Map data &#169; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &#183; Tiles: <a href="https://openfreemap.org">OpenFreeMap</a> &#183; Search: OSM Nominatim (light use, cached) &#183; Road directions: openstreetmap.org, opens in a new tab</p>
+  <p>Prepared and designed by <a href="https://crackexam.co.in">Crackexam.co.in</a> Team</p>
+  <div class="row"><button class="btn gray" id="aboutclose" type="button">Close</button></div>
+</div>
+
+<div id="notice">
+  <h3>Your location</h3>
+  <p>Your location stays on this phone. Search sends only the text you type to OpenStreetMap's free place search (Nominatim). Road directions open on openstreetmap.org in a new tab.</p>
+  <div class="row"><button class="btn primary" id="noticeok" type="button">Got it</button></div>
+</div>
+
+<div id="credit">
+  <span><b>By Crackexam Team</b></span><span class="dot">&#183;</span>
+  <span>Prepared and designed by <a href="https://crackexam.co.in">Crackexam.co.in</a> Team</span>
+</div>
+
+<script>
+(function(){
+  var INDIA = [78.5, 21.8];
+  var map = new maplibregl.Map({
+    container: 'map',
+    style: 'https://tiles.openfreemap.org/styles/liberty',
+    center: INDIA,
+    zoom: 4,
+    pitch: 0,
+    hash: true,
+    attributionControl: false
+  });
+  map.addControl(new maplibregl.AttributionControl({
+    compact: true,
+    customAttribution: '<a href="https://openfreemap.org">OpenFreeMap</a> | &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+  }), 'bottom-right');
+  map.addControl(new maplibregl.NavigationControl({visualizePitch: true}), 'top-right');
+  var geo = new maplibregl.GeolocateControl({
+    positionOptions: {enableHighAccuracy: true},
+    showUserLocation: true
+  });
+  map.addControl(geo, 'top-right');
+
+  map.touchZoomRotate.enableRotation();
+
+  // 3D buildings
+  map.on('load', function(){
+    var style = map.getStyle();
+    var has3d = style.layers.some(function(l){ return l.type === 'fill-extrusion'; });
+    if(!has3d){
+      var label = style.layers.find(function(l){
+        return l.type === 'symbol' && l.layout && l.layout['text-field'];
+      });
+      map.addLayer({
+        id: '3d-buildings',
+        source: 'openmaptiles',
+        'source-layer': 'building',
+        type: 'fill-extrusion',
+        minzoom: 14,
+        paint: {
+          'fill-extrusion-color': '#b8c4d4',
+          'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 8],
+          'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
+          'fill-extrusion-opacity': 0.9
+        }
+      }, label ? label.id : undefined);
+    }
+  });
+
+  // 3D tilt toggle
+  var tilted = false;
+  var tiltBtn = document.getElementById('tilt');
+  tiltBtn.addEventListener('click', function(){
+    tilted = !tilted;
+    tiltBtn.classList.toggle('on', tilted);
+    map.easeTo({pitch: tilted ? 60 : 0, bearing: tilted ? -18 : 0, duration: 900});
+  });
+
+  // ---- Search (Nominatim, fair use: submit-only, min 1.1s gap, cached) ----
+  var q = document.getElementById('q'), results = document.getElementById('results');
+  var lastSearch = 0, searchMarker = null, searchCache = {};
+  function resultButtons(list){
+    results.innerHTML = '';
+    if(!list.length){
+      results.innerHTML = '<button type="button" disabled>No place found. Try a bigger city name.</button>';
+      return;
+    }
+    list.forEach(function(p){
+      var b = document.createElement('button');
+      b.type = 'button';
+      var parts = p.display_name.split(',');
+      b.innerHTML = '<b></b><span class="sub"></span>';
+      b.querySelector('b').textContent = parts[0];
+      b.querySelector('.sub').textContent = parts.slice(1).join(',').trim();
+      b.addEventListener('click', function(){
+        results.style.display = 'none';
+        var lon = parseFloat(p.lon), lat = parseFloat(p.lat);
+        if(p.boundingbox){
+          map.fitBounds([[parseFloat(p.boundingbox[2]), parseFloat(p.boundingbox[0])],
+                         [parseFloat(p.boundingbox[3]), parseFloat(p.boundingbox[1])]],
+                        {padding: 60, maxZoom: 16, duration: 1200});
+        } else {
+          map.flyTo({center: [lon, lat], zoom: 15, duration: 1200});
+        }
+        if(searchMarker) searchMarker.remove();
+        searchMarker = new maplibregl.Marker({color: '#1565d8'}).setLngLat([lon, lat]).addTo(map);
+      });
+      results.appendChild(b);
+    });
+  }
+  function searchFail(msg, query){
+    results.innerHTML = '';
+    var b = document.createElement('button');
+    b.type = 'button'; b.disabled = true; b.textContent = msg;
+    var a = document.createElement('button');
+    a.type = 'button';
+    a.innerHTML = '<b>Open this search on OpenStreetMap &#8599;</b>';
+    a.addEventListener('click', function(){
+      window.open('https://www.openstreetmap.org/search?query=' + encodeURIComponent(query), '_blank', 'noopener');
+    });
+    results.appendChild(b); results.appendChild(a);
+  }
+  function doSearch(){
+    var text = q.value.trim();
+    if(!text) return;
+    var key = text.toLowerCase();
+    results.style.display = 'block';
+    if(searchCache[key]){ resultButtons(searchCache[key]); return; }
+    var now = Date.now();
+    if(now - lastSearch < 1100){ return; }
+    lastSearch = now;
+    results.innerHTML = '<button type="button" disabled>Searching...</button>';
+    fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=en&q=' + encodeURIComponent(text))
+      .then(function(r){
+        if(r.status === 429 || r.status === 403) throw new Error('busy');
+        if(!r.ok) throw new Error('fail');
+        return r.json();
+      })
+      .then(function(list){
+        searchCache[key] = list;
+        resultButtons(list);
+      })
+      .catch(function(e){
+        if(e && e.message === 'busy') searchFail('Search is busy right now. Please wait a few seconds and try again.', text);
+        else searchFail('Search failed. Check internet and try again.', text);
+      });
+  }
+  document.getElementById('go').addEventListener('click', doSearch);
+  q.addEventListener('keydown', function(e){ if(e.key === 'Enter'){ e.preventDefault(); doSearch(); } });
+  document.addEventListener('click', function(e){
+    if(!document.getElementById('searchbar').contains(e.target)) results.style.display = 'none';
+  });
+
+  // ---- Directions (straight line here; road directions open on openstreetmap.org) ----
+  var dirPanel = document.getElementById('dirpanel');
+  var dirStep = document.getElementById('dirstep');
+  var dirSummary = document.getElementById('dirsummary');
+  var dirMode = false, startPt = null, destPt = null;
+  var startMarker = null, destMarker = null;
+
+  function resetRoute(){
+    startPt = null; destPt = null;
+    if(startMarker){ startMarker.remove(); startMarker = null; }
+    if(destMarker){ destMarker.remove(); destMarker = null; }
+    if(map.getLayer('route')) map.removeLayer('route');
+    if(map.getSource('route')) map.removeSource('route');
+    dirSummary.textContent = '';
+    dirStep.innerHTML = 'Step 1: tap the <b>start</b> point on the map, or use your location.';
+    document.getElementById('diropen').style.display = 'none';
+  }
+
+  document.getElementById('dir').addEventListener('click', function(){
+    dirMode = !dirMode;
+    dirPanel.style.display = dirMode ? 'block' : 'none';
+    if(!dirMode) resetRoute();
+  });
+  document.getElementById('dirclear').addEventListener('click', resetRoute);
+  document.getElementById('usemyloc').addEventListener('click', function(){
+    if(!noticeOk()){ notice.style.display = 'block'; return; }
+    if(!navigator.geolocation){ dirStep.textContent = 'This phone has no location. Tap a start point on the map.'; return; }
+    dirStep.textContent = 'Finding your location...';
+    navigator.geolocation.getCurrentPosition(function(pos){
+      setStart([pos.coords.longitude, pos.coords.latitude]);
+    }, function(){
+      dirStep.textContent = 'Location not allowed. Tap a start point on the map.';
+    }, {enableHighAccuracy: true, timeout: 10000});
+  });
+
+  function setStart(lngLat){
+    startPt = lngLat;
+    if(startMarker) startMarker.remove();
+    startMarker = new maplibregl.Marker({color: '#1e9e5a'}).setLngLat(lngLat).addTo(map);
+    dirStep.innerHTML = 'Step 2: now tap the <b>destination</b> on the map.';
+    showLine();
+  }
+  function setDest(lngLat){
+    destPt = lngLat;
+    if(destMarker) destMarker.remove();
+    destMarker = new maplibregl.Marker({color: '#e0442e'}).setLngLat(lngLat).addTo(map);
+    showLine();
+  }
+  map.on('click', function(e){
+    if(!dirMode) return;
+    if(!startPt) setStart([e.lngLat.lng, e.lngLat.lat]);
+    else setDest([e.lngLat.lng, e.lngLat.lat]);
+  });
+
+  // Straight line on our map (no routing server); road directions open externally.
+  function haversineKm(a, b){
+    var R = 6371, toR = Math.PI / 180;
+    var dLat = (b[1] - a[1]) * toR, dLon = (b[0] - a[0]) * toR;
+    var s = Math.sin(dLat/2) * Math.sin(dLat/2) +
+            Math.cos(a[1]*toR) * Math.cos(b[1]*toR) * Math.sin(dLon/2) * Math.sin(dLon/2);
+    return 2 * R * Math.asin(Math.sqrt(s));
+  }
+  function showLine(){
+    if(!startPt || !destPt) return;
+    var gj = {type: 'Feature', geometry: {type: 'LineString', coordinates: [startPt, destPt]}, properties: {}};
+    if(map.getLayer('route')) map.removeLayer('route');
+    if(map.getSource('route')) map.removeSource('route');
+    map.addSource('route', {type: 'geojson', data: gj});
+    map.addLayer({
+      id: 'route', type: 'line', source: 'route',
+      paint: {'line-color': '#1565d8', 'line-width': 4, 'line-opacity': 0.85, 'line-dasharray': [2, 1.2]}
+    });
+    var b = new maplibregl.LngLatBounds(startPt, destPt);
+    map.fitBounds(b, {padding: 80, duration: 900});
+    dirSummary.textContent = haversineKm(startPt, destPt).toFixed(1) + ' km in a straight line';
+    dirStep.textContent = 'For road directions, tap the blue button. It opens OpenStreetMap in a new tab.';
+    document.getElementById('diropen').style.display = 'block';
+  }
+  document.getElementById('diropen').addEventListener('click', function(){
+    if(!startPt || !destPt) return;
+    var url = 'https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&route=' +
+              startPt[1] + ',' + startPt[0] + ';' + destPt[1] + ',' + destPt[0];
+    window.open(url, '_blank', 'noopener');
+  });
+
+  // ---- One-time location notice ----
+  var NOTICE_KEY = 'mm3d-notice-ok';
+  var notice = document.getElementById('notice');
+  function noticeOk(){ try{ return localStorage.getItem(NOTICE_KEY) === '1'; }catch(e){ return true; } }
+  document.getElementById('noticeok').addEventListener('click', function(){
+    try{ localStorage.setItem(NOTICE_KEY, '1'); }catch(e){}
+    notice.style.display = 'none';
+  });
+  document.addEventListener('click', function(e){
+    if(noticeOk()) return;
+    var t = e.target;
+    var g = t && t.closest ? t.closest('.maplibregl-ctrl-geolocate') : null;
+    if(g){ e.stopPropagation(); e.preventDefault(); notice.style.display = 'block'; }
+  }, true);
+
+  // ---- About sheet ----
+  var about = document.getElementById('about');
+  document.getElementById('info').addEventListener('click', function(){
+    about.style.display = about.style.display === 'block' ? 'none' : 'block';
+  });
+  document.getElementById('aboutclose').addEventListener('click', function(){ about.style.display = 'none'; });
+})();
+</script>
+</body>
+</html>
